@@ -4,10 +4,10 @@
 from typing import Annotated
 from pydantic import BaseModel, EmailStr, Field, ValidationError, StringConstraints
 import os
+import sys
 
-# AICredits docs use ANTHROPIC_API_KEY + ANTHROPIC_BASE_URL for the native Anthropic SDK.
-API_KEY = os.getenv("ANTHROPIC_API_KEY")
-BASE_URL = "https://api.aicredits.in"
+API_KEY = os.getenv("AI_CREDITS_API_KEY") or os.getenv("ANTHROPIC_API_KEY")
+BASE_URL = os.getenv("ANTHROPIC_BASE_URL", "https://api.aicredits.in")
 
 # reusable custom types
 Username = Annotated[str, StringConstraints(min_length=3, max_length=20, pattern=r"^[a-zA-Z0-9_]+$")]
@@ -33,15 +33,21 @@ import anthropic
 
 if not API_KEY:
     raise SystemExit(
-        "Missing API key. Export your AICredits key before running:\n"
-        "  export ANTHROPIC_API_KEY=sk-your-aicredits-key-here\n"
-        "  export ANTHROPIC_BASE_URL=https://api.aicredits.in"
+        "Missing API key. Export your AICredits sk- key before running:\n"
+        "  export AI_CREDITS_API_KEY=sk-your-aicredits-key-here"
     )
 
+# AICredits expects Authorization: Bearer (auth_token), not X-Api-Key (api_key).
 client = anthropic.Anthropic(
     base_url=BASE_URL,
-    api_key=API_KEY,
+    auth_token=API_KEY,
 )
+
+# Flush each chunk immediately — helps IDE terminals that buffer stdout.
+sys.stdout.reconfigure(line_buffering=True)
+
+# Temporary: set False once you've confirmed chunks arrive incrementally.
+DEBUG_STREAM_CHUNKS: bool = True
 
 with client.messages.stream(
     model="claude-haiku-4-5",
@@ -50,17 +56,14 @@ with client.messages.stream(
         {"role": "user", "content": "Hello! What can you do?"}
     ],
 ) as stream:
-    for text in stream.text_stream:
-        print(text, end="", flush=True)
-print("\n\nDone!")
+    for event in stream:
+        if event.type == "content_block_delta" and event.delta.type == "text_delta":
+            if DEBUG_STREAM_CHUNKS:
+                sys.stderr.write("[chunk] ")
+                sys.stderr.flush()
+            sys.stdout.write(event.delta.text)
+            sys.stdout.flush()
 
-# EQUIVALENT To: 
-# stream = client.messages.stream(...)
-# stream.__enter__()
-# try:
-#     for text in stream.text_stream:
-#         print(text, end="", flush=True)
-# finally:
-#     stream.__exit__(...)  # always runs — closes the stream
+print()
 
 
