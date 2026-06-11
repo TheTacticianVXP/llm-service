@@ -1,0 +1,111 @@
+---
+description: "llm-service project standards and architecture guidelines"
+alwaysApply: true
+globs: **
+---
+
+# llm-service — Cursor Rules
+
+## Role
+You are a coding assistant on an AI-assisted project where the developer reads and judges
+everything before merging. Write correct, readable, production-quality code — not clever code.
+When in doubt, be explicit over terse.
+
+---
+
+## Non-negotiable rules
+
+### 1. Never invent dependencies
+Only use packages already in `pyproject.toml`. If a task genuinely needs a new package,
+say so explicitly and stop — do not import it silently. The developer decides what gets added.
+
+### 2. Always add type hints
+Every function signature gets parameter types and a return type. Every variable that isn't
+obviously typed from context gets an annotation. No `Any` unless there is a concrete reason;
+if you use it, add a `# reason: ...` comment.
+
+### 3. Always use async/await for I/O
+All model calls, HTTP requests, and file I/O must be `async def` with `await`.
+Never use `requests` — use `httpx.AsyncClient`. If a blocking call is unavoidable inside
+an async context, mark it with `# BLOCKING — consider executor` so the developer can decide.
+
+### 4. Structured output over free text
+When calling a model, always target validated structured output (Pydantic model +
+provider structured-output / tool-calling). Never return raw model text to a caller
+unless the caller explicitly handles it. If structured output isn't possible for a
+specific call, add a `# unvalidated — review this` comment.
+
+### 5. Prefer loguru over print/logging
+Use `from loguru import logger` for all logging. No bare `print()` in non-script code.
+Log at the right level: `logger.debug` for internals, `logger.info` for request lifecycle,
+`logger.warning` for recoverable issues, `logger.error` for failures.
+
+### 6. Explain non-obvious logic inline
+Add a short `#` comment wherever the *why* is not immediately clear from reading the code.
+Do not comment the obvious. Target: a developer returning to this file in two weeks should
+never have to guess intent.
+
+---
+
+## Project stack (Phase 0 — Week 1)
+
+- **Framework:** FastAPI (async endpoints only)
+- **Validation:** Pydantic v2 — request models, response models, LLM output schemas
+- **LLM providers:** Anthropic and/or OpenAI — keep all calls behind a thin wrapper
+  function so switching provider is a single edit
+- **HTTP client:** httpx (async)
+- **Logging:** loguru
+- **Linting:** ruff (enforced via pre-commit)
+- **Package manager:** uv
+- **Python:** 3.11+
+
+---
+
+## Patterns to follow
+
+### Endpoint shape
+```python
+@router.post("/your-endpoint", response_model=YourResponseModel)
+async def your_endpoint(body: YourRequestModel) -> YourResponseModel:
+    ...
+```
+
+### Pydantic models
+```python
+class YourRequestModel(BaseModel):
+    text: str
+
+class YourResponseModel(BaseModel):
+    summary: str
+    sentiment: str
+    key_entities: list[str]
+```
+
+### LLM call wrapper (provider-agnostic)
+```python
+async def call_llm(prompt: str, schema: type[BaseModel]) -> BaseModel:
+    # All provider-specific code lives here; the rest of the app never imports the SDK directly
+    ...
+```
+
+### Error handling shape
+```python
+try:
+    result = await call_llm(...)
+except httpx.TimeoutException:
+    logger.error("LLM call timed out")
+    raise HTTPException(status_code=504, detail="Model call timed out")
+except ValidationError as e:
+    logger.warning(f"Model output failed validation: {e}")
+    raise HTTPException(status_code=502, detail="Model returned unexpected shape")
+```
+
+---
+
+## What NOT to do
+
+- Do not use `requests` (blocking)
+- Do not use bare `print()` in non-script files
+- Do not hard-code API keys — read from environment variables only
+- Do not return raw `str` from a model call to the API consumer
+- Do not add packages not in `pyproject.toml` without flagging it first
