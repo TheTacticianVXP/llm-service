@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, EmailStr, Field, ValidationError, StringConstraints
 import os
 import sys
+import anthropic
 
 API_KEY = os.getenv("AI_CREDITS_API_KEY") or os.getenv("ANTHROPIC_API_KEY")
 BASE_URL = os.getenv("ANTHROPIC_BASE_URL", "https://api.aicredits.in")
@@ -27,9 +28,6 @@ class User(BaseModel):
 #     bad = User(name="Vansh Pahwa", age=130, email="vanshpahwa2002gmail.com")
 # except ValidationError as e:
 #     print("Validation Error")
-
-
-import anthropic
 
 if not API_KEY:
     raise SystemExit(
@@ -59,7 +57,7 @@ with client.messages.stream(
     for event in stream:
         if event.type == "content_block_delta" and event.delta.type == "text_delta":
             if DEBUG_STREAM_CHUNKS:
-                sys.stderr.write("[chunk] ")
+                sys.stderr.writae("[chunk] ")
                 sys.stderr.flush()
             sys.stdout.write(event.delta.text)
             sys.stdout.flush()
