@@ -5,14 +5,9 @@ from typing import Annotated
 from pydantic import BaseModel, EmailStr, Field, ValidationError, StringConstraints
 import os
 
-API_KEY = os.getenv("AI_CREDITS_API_KEY") or os.getenv("ANTHROPIC_API_KEY")
-BASE_URL = os.getenv("ANTHROPIC_BASE_URL", "https://api.aicredits.in")
-# from openai import OpenAI
-
-# client = OpenAI(
-#     base_url="https://api.aicredits.in/v1",
-#     api_key=API_KEY,
-# )
+# AICredits docs use ANTHROPIC_API_KEY + ANTHROPIC_BASE_URL for the native Anthropic SDK.
+API_KEY = os.getenv("ANTHROPIC_API_KEY")
+BASE_URL = "https://api.aicredits.in"
 
 # reusable custom types
 Username = Annotated[str, StringConstraints(min_length=3, max_length=20, pattern=r"^[a-zA-Z0-9_]+$")]
@@ -38,14 +33,14 @@ import anthropic
 
 if not API_KEY:
     raise SystemExit(
-        "Missing API key. Export your AICredits sk- key before running:\n"
-        "  export AI_CREDITS_API_KEY=sk-your-aicredits-key-here"
+        "Missing API key. Export your AICredits key before running:\n"
+        "  export ANTHROPIC_API_KEY=sk-your-aicredits-key-here\n"
+        "  export ANTHROPIC_BASE_URL=https://api.aicredits.in"
     )
 
-# AICredits expects Authorization: Bearer (auth_token), not X-Api-Key (api_key).
 client = anthropic.Anthropic(
     base_url=BASE_URL,
-    auth_token=API_KEY,
+    api_key=API_KEY,
 )
 
 with client.messages.stream(
@@ -57,6 +52,8 @@ with client.messages.stream(
 ) as stream:
     for text in stream.text_stream:
         print(text, end="", flush=True)
+print("\n\nDone!")
+
 # EQUIVALENT To: 
 # stream = client.messages.stream(...)
 # stream.__enter__()
